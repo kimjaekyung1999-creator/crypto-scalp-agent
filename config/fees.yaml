@@ -1,0 +1,7 @@
+# 비VIP 기본값. 실제 요율은 API(My Fee Rate)로 받아 덮어쓴다.
+spot: {maker: 0.0010, taker: 0.0010}
+linear: {maker: 0.0002, taker: 0.00055}
+slippage:
+  default: 0.0005
+  BTCUSDT: 0.0002
+  ETHUSDT: 0.0002

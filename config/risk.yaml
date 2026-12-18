@@ -1,0 +1,32 @@
+# 리스크 게이트 한도 (기획안 "리스크 관리 규칙" 표)
+# 총괄 에이전트(LLM)는 이 파일을 바꿀 수 없다. 사람이 수정하고 재배포할 때만 바뀐다.
+# 아래 값은 500만 원 기준 초기 제안이며 검증 결과에 따라 조정한다.
+max_risk_per_trade_pct: 1.0        # 1회 거래 최대 손실 (계좌 대비 %)
+target_risk_per_trade_pct: 0.75    # 기본 포지션 크기 기준. 한도(1%)에 가까운 매매안은 사람 승인 대상
+max_effective_leverage: 3.0        # 실효 레버리지 (총 포지션 / 자본). 검증 후 최대 5
+margin_mode: isolated              # 교차(cross) 주문 거부
+min_liq_to_stop_ratio: 2.0         # 청산가까지 거리 >= 손절폭 x 2
+require_server_stop: true          # 손절 없는 주문 거부
+max_concurrent_positions: 3
+max_correlated_risk_pct: 2.0       # 같은 방향·같은 상관 그룹 합산 손절 리스크 상한
+max_funding_to_expected_ratio: 0.30  # 보유 예상 기간 펀딩비가 기대수익의 30% 초과 시 보류
+daily_loss_limit_pct: -3.0         # 당일 매매 정지
+weekly_loss_limit_pct: -8.0        # 매매 정지, 사람이 수동 재개
+monthly_loss_limit_pct: -15.0      # 전면 중단, 전략 재검토
+cumulative_loss_limit_pct: -30.0   # 누적 -30% (150만 원) 도달 시 전면 중단
+max_consecutive_losses: 4          # 해당 전략 12시간 정지
+consecutive_loss_pause_hours: 12
+max_data_latency_sec: 2.0          # 지연 2초 초과 -> 신규 진입 차단
+max_api_error_rate: 0.05           # 1분간 오류율 5% 초과 -> 신규 진입 차단
+maintenance_margin_rate: 0.005     # 청산가 계산용 유지증거금률
+capital_cap_krw: 5000000           # 운용 자금 상한
+
+# 사람 승인 조건 (확정 사항 표)
+human_approval:
+  always: true                     # 테스트넷·소액 실전 첫 2주: true
+  leverage_above: 3.0              # 이후에도 레버리지 3배 초과는 사람 승인
+  risk_near_limit_ratio: 0.9       # 1회 손실이 한도의 90% 이상이면 사람 승인
+
+# 상관 그룹: 같은 그룹·같은 방향 포지션은 합산 노출로 계산
+correlation_groups:
+  crypto_beta: ["*"]               # 기본: 모든 코인을 BTC 베타 하나로 본다

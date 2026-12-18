@@ -1,0 +1,7 @@
+# 종목 유니버스 규칙 (5분마다 갱신, 초기값 제안)
+top_n_by_turnover: 25
+min_turnover_24h_usdt: 50000000
+max_spread_pct: 0.05
+min_listing_age_days: 30
+max_abs_funding_8h_pct: 0.1
+stablecoins: [USDT, USDC, DAI, FDUSD, USDE, TUSD, BUSD, PYUSD, USDD, FRAX, USD1, RLUSD]
