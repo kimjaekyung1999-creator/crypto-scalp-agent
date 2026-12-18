@@ -61,6 +61,7 @@ uv venv --python 3.12 .venv && uv pip install -e ".[dev,llm]"     # 실거래 �
 # 엣지 탐색 (일 단위 포트폴리오 후보 + 긴 봉 추세) 과 펀딩 캐리 확인 검증
 .venv/bin/python scripts/edge_search.py && .venv/bin/python scripts/carry_confirm.py
 .venv/bin/python scripts/edge_search2.py   # 2차 엣지 탐색
+.venv/bin/python scripts/long_backtest.py   # 장기 재검증 (2021~)
 # 현재 유니버스 확인
 .venv/bin/scalp-agent universe
 # 드라이런 한 주기 (모의 거래소, 실행 안 함; 총괄 호출에는 ANTHROPIC_API_KEY 또는 `ant auth login` 필요)
@@ -76,6 +77,7 @@ uv venv --python 3.12 .venv && uv pip install -e ".[dev,llm]"     # 실거래 �
 | 2-a. 비용 절감 | 현실적 지정가 체결 시뮬레이션(역선택 반영) 완료. 결론: 비용 절감만으로는 다섯 전략 모두 플러스 불가 ([실험](docs/preliminary_backtest_binance/README.md#비용-절감-실험-2단계-착수)) |
 | 2-b. 엣지 탐색 | 일 단위 포트폴리오(시계열·횡단면 모멘텀, 펀딩 캐리, 펀딩비 차익)와 긴 봉 추세 6개 후보, 총 270회 시도: 통과 0. 펀딩 캐리는 새 종목 확인 검증에서 재현 실패 ([결과](docs/edge_search_binance/README.md)) |
 | 2-c. 2차 엣지 탐색 | 큰 한 방·적은 거래·펀딩비 방향 4개 후보 (채널 돌파, 변동성 스퀴즈, 펀딩 쏠림 역행, 급등락 롱 전용): 통과 0, 누적 시도 435회. 공통 패턴은 2024 강세장에서만 통함 ([결과](docs/edge_search2_binance/README.md)) |
+| 2-d. 장기 재검증 | 2021년 초 대형 코인 25개(상장폐지 포함), 검증 2021-01~2026-11. 15개 전략군 모두 기준 미달. 1시간봉 단타는 6년 내내 매년 손실. 펀딩비 차익만 안정적(6년 중 4년 플러스, 최대 낙폭 2%, 연 약 4%) ([결과](docs/long_backtest_binance/README.md)) |
 | 2. 총괄·리스크·실행 | 총괄·리스크 게이트·실행 엔진·킬스위치 1차 구현 (모의 거래소 테스트). 장애 시나리오 테스트, WebSocket 체결 처리는 아직 |
 | 3. 테스트넷 | `BybitExchange(testnet=True)` 어댑터 있음, 실제 연결 검증 전. 텔레그램 승인은 아직 |
 

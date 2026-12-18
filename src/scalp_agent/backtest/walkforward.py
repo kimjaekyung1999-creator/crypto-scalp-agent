@@ -68,16 +68,32 @@ def raw_trades_for_grid(strategy: type[Strategy], bars_by_symbol: dict[str, pd.D
             sig = strategy.signals(bars, **p)
             parts.append(run_signals(bars, sig, sym, strategy.name, cfg))
         df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+        for col in ("entry_time", "exit_time"):  # 거래 없는 종목과 합치면 object 형이 되므로 맞춰 둔다
+            if col in df:
+                df[col] = pd.to_datetime(df[col], utc=True)
         df.attrs["missed"] = sum(x.attrs.get("missed", 0) for x in parts)
         df.attrs["signals"] = sum(x.attrs.get("signals", 0) for x in parts)
         out[param_key(p)] = df
     return out
 
 
-def portfolio_daily(trades: pd.DataFrame, symbols: list[str], start, end) -> pd.Series:
-    """종목별 동일 비중 슬리브(일 단위 리밸런싱)의 일별 수익률 평균."""
-    series = [daily_returns_from_trades(trades[trades["symbol"] == s], start, end) for s in symbols]
-    return pd.concat(series, axis=1).mean(axis=1) if series else pd.Series(dtype=float)
+def portfolio_daily(trades: pd.DataFrame, symbols: list[str], start, end,
+                    active: dict[str, tuple] | None = None) -> pd.Series:
+    """종목별 동일 비중 슬리브(일 단위 리밸런싱)의 일별 수익률 평균.
+
+    active[sym] = (첫 봉, 마지막 봉) 을 주면 상장 전·상장폐지 후 날짜는 평균에서 뺀다
+    (아직 없는 종목을 수익률 0 으로 섞어 희석하지 않도록).
+    """
+    series = []
+    for s in symbols:
+        d = daily_returns_from_trades(trades[trades["symbol"] == s], start, end)
+        if active and s in active:
+            a, b = active[s]
+            d = d.where((d.index >= pd.Timestamp(a).floor("D")) & (d.index <= pd.Timestamp(b).floor("D")))
+        series.append(d)
+    if not series:
+        return pd.Series(dtype=float)
+    return pd.concat(series, axis=1).mean(axis=1, skipna=True).fillna(0.0)
 
 
 def make_windows(start: pd.Timestamp, end: pd.Timestamp, train_m: int = 12, test_m: int = 3) -> list[tuple]:
@@ -112,11 +128,12 @@ def walk_forward(
     symbols = list(bars_by_symbol)
     start = min(b.index[0] for b in bars_by_symbol.values()).floor("D")
     end = max(b.index[-1] for b in bars_by_symbol.values()).ceil("D")
+    active = {s: (b.index[0], b.index[-1]) for s, b in bars_by_symbol.items() if len(b)}
     raw = raw if raw is not None else raw_trades_for_grid(strategy, bars_by_symbol)
     costed = {k: apply_costs(t, cost, leverage, slippage_by_symbol) for k, t in raw.items()}
 
     # 조합별 일별 포트폴리오 수익률을 한 번만 계산해 두고 구간별로 잘라 쓴다
-    daily = {k: portfolio_daily(t, symbols, start, end) for k, t in costed.items()}
+    daily = {k: portfolio_daily(t, symbols, start, end, active) for k, t in costed.items()}
     ntr = {k: (t.groupby(t["entry_time"].dt.floor("D")).size() if len(t) else pd.Series(dtype=int))
            for k, t in costed.items()}
     # 시도한 모든 조합의 전체 구간 샤프 (비연환산) -> DSR 의 분산 항
@@ -148,7 +165,7 @@ def walk_forward(
         oos_b = pd.Timestamp(windows[-1]["test"][1], tz="UTC") - pd.Timedelta(days=1)
     else:
         oos_a, oos_b = start, end
-    oos_daily = portfolio_daily(oos_trades, symbols, oos_a, oos_b)
+    oos_daily = portfolio_daily(oos_trades, symbols, oos_a, oos_b, active)
     sym_daily = {s: daily_returns_from_trades(oos_trades[oos_trades["symbol"] == s], oos_a, oos_b)
                  for s in symbols}
     res = WFResult(strategy.name, leverage, scenario, windows, oos_trades, oos_daily, sym_daily,

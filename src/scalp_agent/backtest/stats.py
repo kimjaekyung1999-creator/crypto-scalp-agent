@@ -15,7 +15,8 @@ def daily_returns_from_trades(trades: pd.DataFrame, start, end, col: str = "eq_r
     days = pd.date_range(pd.Timestamp(start).floor("D"), pd.Timestamp(end).floor("D"), freq="D", tz="UTC")
     if trades.empty:
         return pd.Series(0.0, index=days)
-    g = (1 + trades[col]).groupby(trades["exit_time"].dt.floor("D")).prod() - 1
+    exit_day = pd.to_datetime(trades["exit_time"], utc=True).dt.floor("D")  # 빈 종목과 합치면 object 형이 될 수 있음
+    g = (1 + trades[col]).groupby(exit_day).prod() - 1
     return g.reindex(days, fill_value=0.0)
 
 
