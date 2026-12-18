@@ -56,6 +56,8 @@ uv venv --python 3.12 .venv && uv pip install -e ".[dev,llm]"     # 실거래 �
 .venv/bin/scalp-agent download --start 2024-01-01 --end 2026-11-30 --pick-alts
 # 1단계: 백테스트 (results/<run_id>/summary.csv, report.md, registry.json)
 .venv/bin/scalp-agent backtest
+# Bybit 접속이 막힌 환경: Binance 공개 덤프로 예비 백테스트 (실전 레지스트리에서 제외됨)
+.venv/bin/scalp-agent download-binance && .venv/bin/scalp-agent backtest --exchange binance
 # 현재 유니버스 확인
 .venv/bin/scalp-agent universe
 # 드라이런 한 주기 (모의 거래소, 실행 안 함; 총괄 호출에는 ANTHROPIC_API_KEY 또는 `ant auth login` 필요)
@@ -67,7 +69,7 @@ uv venv --python 3.12 .venv && uv pip install -e ".[dev,llm]"     # 실거래 �
 | 단계 | 상태 |
 |---|---|
 | 0. 기반 (데이터 수집·저장) | 수집기·저장소 완료. 24시간 수집 데몬, TimescaleDB, 대시보드는 아직 |
-| 1. 연구·백테스트 | 엔진·전략 5개·워크포워드·DSR·MC 완료. 실제 Bybit 데이터 실행 대기. 연구 에이전트(오픈소스·학술·뉴스, LLM)는 아직 |
+| 1. 연구·백테스트 | 엔진·전략 5개·워크포워드·DSR·MC 완료. Binance 데이터 예비 결과: 5개 전략 모두 탈락 ([docs/preliminary_backtest_binance](docs/preliminary_backtest_binance/README.md)). Bybit 데이터 실행 대기. 연구 에이전트(오픈소스·학술·뉴스, LLM)는 아직 |
 | 2. 총괄·리스크·실행 | 총괄·리스크 게이트·실행 엔진·킬스위치 1차 구현 (모의 거래소 테스트). 장애 시나리오 테스트, WebSocket 체결 처리는 아직 |
 | 3. 테스트넷 | `BybitExchange(testnet=True)` 어댑터 있음, 실제 연결 검증 전. 텔레그램 승인은 아직 |
 

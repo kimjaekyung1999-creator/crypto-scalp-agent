@@ -18,12 +18,14 @@ class BacktestRegistry:
         self.entries = entries
 
     @classmethod
-    def latest(cls, results_dir: Path | None = None) -> BacktestRegistry:
+    def latest(cls, results_dir: Path | None = None, data_source: str = "bybit") -> BacktestRegistry:
+        """가장 최근 Bybit 데이터 결과. 대리 데이터(예: Binance) 결과는 실전에 쓰지 않는다."""
         root = results_dir or RESULTS_DIR
-        files = sorted(root.glob("*/registry.json"))
-        if not files:
-            return cls({})
-        return cls(json.loads(files[-1].read_text()))
+        for f in sorted(root.glob("*/registry.json"), reverse=True):
+            entries = json.loads(f.read_text())
+            if entries and all(e.get("data_source") == data_source for e in entries.values()):
+                return cls(entries)
+        return cls({})
 
     def get(self, strategy: str, leverage: float, scenario: str = "taker") -> dict | None:
         """요청 레버리지 이상에서 검증된 통계 중 가장 가까운 것 (보수적)."""

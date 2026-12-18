@@ -195,3 +195,16 @@ def test_orchestrator_cycle(limits, tmp_path):
     assert out["status"] == "executed", out
     assert len(ex.open_orders("ETHUSDT")) == 3
     assert out["plan"]["reference_price"] == pytest.approx(px)
+
+
+def test_registry_ignores_proxy_data(tmp_path):
+    import json
+
+    (tmp_path / "20261201T000000Z").mkdir()
+    (tmp_path / "20261201T000000Z" / "registry.json").write_text(json.dumps(
+        {"a": {**REG.entries["intraday_momentum|taker|3"], "data_source": "bybit"}}))
+    (tmp_path / "20261218T000000Z_binance").mkdir()
+    (tmp_path / "20261218T000000Z_binance" / "registry.json").write_text(json.dumps(
+        {"a": {**REG.entries["intraday_momentum|taker|3"], "data_source": "binance", "backtest_id": "proxy"}}))
+    reg = BacktestRegistry.latest(tmp_path)
+    assert reg.entries["a"]["data_source"] == "bybit"

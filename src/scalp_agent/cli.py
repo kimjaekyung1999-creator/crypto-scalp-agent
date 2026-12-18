@@ -28,6 +28,12 @@ def main(argv: list[str] | None = None) -> None:
     b.add_argument("--leverages", nargs="*", type=float, default=[1, 3, 5])
     b.add_argument("--start", default="2024-01-01")
     b.add_argument("--end", default="2026-11-30")
+    b.add_argument("--exchange", default="bybit", choices=["bybit", "binance"],
+                   help="binance = 예비(대리) 백테스트. 실전 레지스트리에서 제외")
+    db = sub.add_parser("download-binance", help="Binance USDⓈ-M 공개 덤프 (예비 백테스트용)")
+    db.add_argument("--start", default="2024-01-01")
+    db.add_argument("--end", default="2026-11-30")
+    db.add_argument("--symbols", nargs="*")
     c = sub.add_parser("cycle")
     c.add_argument("--symbols", nargs="+", required=True)
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -49,6 +55,18 @@ def main(argv: list[str] | None = None) -> None:
                 print(json.dumps(meta, indent=2, ensure_ascii=False))
             for s in symbols:
                 download_symbol(api, store, s, args.start, args.end)
+    elif args.cmd == "download-binance":
+        from scalp_agent.data.binance_vision import download_binance, pick_alts_by_turnover
+
+        bstore = ParquetStore(exchange="binance")
+        symbols = list(args.symbols or CORE_SYMBOLS)
+        if not args.symbols:
+            alts = pick_alts_by_turnover(args.start, args.end)
+            symbols += list(alts)
+            meta = {"core": CORE_SYMBOLS, "alts": list(alts), "source": "binance_um_proxy"}
+            bstore.root.mkdir(parents=True, exist_ok=True)
+            (bstore.root / "backtest_universe.json").write_text(json.dumps(meta, indent=1))
+        download_binance(symbols, args.start, args.end, bstore)
     elif args.cmd == "universe":
         from scalp_agent.config import load_universe_rules
         from scalp_agent.data.universe import select_universe
@@ -59,11 +77,13 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "backtest":
         from scalp_agent.backtest.runner import run_backtests
 
+        store = ParquetStore(exchange=args.exchange)
         symbols = args.symbols
         if not symbols:
             meta_p = store.root / "backtest_universe.json"
             symbols = CORE_SYMBOLS + (json.loads(meta_p.read_text())["alts"] if meta_p.exists() else [])
-        r = run_backtests(symbols, args.strategies, tuple(args.leverages), args.start, args.end, store)
+        r = run_backtests(symbols, args.strategies, tuple(args.leverages), args.start, args.end, store,
+                          data_source=args.exchange)
         print(f"결과: {r['dir']}")
     elif args.cmd == "cycle":
         _dry_cycle(args.symbols, store)
