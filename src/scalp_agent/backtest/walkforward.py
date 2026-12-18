@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from scalp_agent.backtest.engine import CostModel, apply_costs, run_signals
+from scalp_agent.backtest.engine import MARKET, CostModel, ExecConfig, apply_costs, run_signals
 from scalp_agent.backtest.stats import (
     DAYS_PER_YEAR,
     daily_returns_from_trades,
@@ -59,15 +59,18 @@ def param_key(p: dict) -> str:
 
 
 def raw_trades_for_grid(strategy: type[Strategy], bars_by_symbol: dict[str, pd.DataFrame],
-                        grid: list[dict] | None = None) -> dict[str, pd.DataFrame]:
+                        grid: list[dict] | None = None, cfg: ExecConfig = MARKET) -> dict[str, pd.DataFrame]:
     """조합별 전 종목 거래 (비용 미반영). 지표는 인과적이라 전체 구간에 한 번만 계산해도 된다."""
     out = {}
     for p in grid or strategy.grid():
         parts = []
         for sym, bars in bars_by_symbol.items():
             sig = strategy.signals(bars, **p)
-            parts.append(run_signals(bars, sig, sym, strategy.name))
-        out[param_key(p)] = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+            parts.append(run_signals(bars, sig, sym, strategy.name, cfg))
+        df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+        df.attrs["missed"] = sum(x.attrs.get("missed", 0) for x in parts)
+        df.attrs["signals"] = sum(x.attrs.get("signals", 0) for x in parts)
+        out[param_key(p)] = df
     return out
 
 

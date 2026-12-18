@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from scalp_agent.backtest.engine import CostModel
+from scalp_agent.backtest.engine import MARKET, CostModel, ExecConfig
 from scalp_agent.backtest.strategies import REGISTRY
 from scalp_agent.backtest.walkforward import raw_trades_for_grid, walk_forward
 from scalp_agent.config import RESULTS_DIR, load_fees
@@ -37,11 +37,12 @@ def run_backtests(symbols: list[str], strategies: list[str] | None = None,
     out = RESULTS_DIR / run_id
     out.mkdir(parents=True, exist_ok=True)
     slip = {s: fees.slip(s) for s in symbols}
+    base = dict(taker=fees.linear["taker"], maker=fees.linear["maker"], slippage=fees.slip("default"))
+    # taker: 전부 시장가 / limit: 지정가 진입(1봉 안에 가격이 뚫고 지나가야 체결, 못 채우면 시장가)
+    #        + 시간·신호 청산도 지정가. 체결 종류대로 메이커/테이커 수수료 적용 (역선택 반영)
     scenarios = {
-        "taker": CostModel(taker=fees.linear["taker"], maker=fees.linear["maker"],
-                           slippage=fees.slip("default")),
-        "maker": CostModel(taker=fees.linear["taker"], maker=fees.linear["maker"],
-                           slippage=fees.slip("default"), maker_entries=True),
+        "taker": (MARKET, CostModel(**base)),
+        "limit": (ExecConfig("limit", 0.0, 1, "market", "limit", 0.0, 1), CostModel(**base, by_kind=True)),
     }
     all_rows, windows, registry = [], {}, {}
     daily_1x: dict[str, dict[str, pd.Series]] = {sc: {} for sc in scenarios}
@@ -53,8 +54,8 @@ def run_backtests(symbols: list[str], strategies: list[str] | None = None,
         else:
             bars = bars_by_symbol
         log.info("%s: 파라미터 %d개 x 종목 %d개 신호 계산", name, len(strat.grid()), len(bars))
-        raw = raw_trades_for_grid(strat, bars)
-        for sc_name, cost in scenarios.items():
+        for sc_name, (cfg, cost) in scenarios.items():
+            raw = raw_trades_for_grid(strat, bars, cfg=cfg)
             for lev in leverages:
                 res = walk_forward(strat, bars, lev, cost, sc_name, slip, raw=raw)
                 all_rows.extend(res.rows)
@@ -113,6 +114,7 @@ def render_report(summary: pd.DataFrame, run_id: str, symbols: list[str], start:
         f"- 기간: {start} ~ {end}, 종목: {', '.join(symbols)}",
         "- 검증: 학습 12개월 / 검증 3개월 워크포워드, 검증 구간만 이어 붙임",
         "- 순위는 DSR 기준 (수익률만 보고 고르면 우연히 맞은 파라미터를 고르게 됨)",
+        "- 비용 시나리오: taker = 전부 시장가, limit = 지정가 진입(가격이 뚫고 지나가야 체결, 1봉 내 미체결 시 시장가) + 지정가 청산",
         "- 통과 기준: 검증 거래 300건 이상, 거래당 기대값 > 0, 연 샤프 1.5 이상, MDD 25% 이내, DSR 0.95 이상",
         "- 한계: 일별 수익률은 청산일 기준(보유 중 평가손익 미반영)이라 실제 MDD는 더 클 수 있음",
         "", "## 전 종목 합산", "", port.to_markdown(index=False), "",

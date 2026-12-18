@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from scalp_agent.backtest.engine import Signals
+from scalp_agent.backtest.indicators import atr
 
 
 class Strategy:
@@ -58,3 +59,13 @@ def day_positions(index: pd.DatetimeIndex):
 
 def map_daily(daily: pd.Series, index: pd.DatetimeIndex) -> np.ndarray:
     return daily.reindex(index.floor("D")).to_numpy(float)
+
+
+def high_vol(bars: pd.DataFrame, lookback: int = 720) -> np.ndarray:
+    """비용 필터: ATR/가격이 최근 lookback 봉(1시간봉 기준 30일) 중앙값보다 클 때만 True.
+
+    수수료·슬리피지는 고정 bp 라서, 기대 움직임이 큰 구간에서만 거래하면 비용 비중이 줄어든다.
+    """
+    ap = atr(bars) / bars["close"]
+    med = ap.rolling(lookback, min_periods=lookback // 2).median()
+    return (ap > med).to_numpy()

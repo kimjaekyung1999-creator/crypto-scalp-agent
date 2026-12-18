@@ -152,3 +152,56 @@ def test_walk_forward_runs():
     assert {r["종목"] for r in res.rows} == {"ALL", "S0USDT", "S1USDT", "S2USDT"}
     # 랜덤워크에서는 통과하면 안 된다
     assert res.rows[0]["판정"].startswith("탈락")
+
+
+# ---------------------------------------------------------------- 지정가 체결
+from scalp_agent.backtest.engine import ExecConfig  # noqa: E402
+
+
+def test_limit_entry_needs_trade_through():
+    # 신호 봉 종가 100. 다음 봉 저가 100 (터치만) -> 미체결, 그다음 봉 저가 99.9 -> 체결
+    b = bars_from([FLAT, [100.2, 100.5, 100, 100.3], [100.3, 100.4, 99.9, 100], FLAT, FLAT])
+    s = Signals(len(b))
+    s.side[0], s.stop_dist[0] = 1, 5.0
+    t = run_signals(b, s, cfg=ExecConfig(entry="limit", entry_timeout=1))
+    assert t.empty and t.attrs["missed"] == 1
+    t = run_signals(b, s, cfg=ExecConfig(entry="limit", entry_timeout=2))
+    r = t.iloc[0]
+    assert r.entry_kind == "limit" and r.entry_price == 100 and r.entry_time == b.index[2]
+
+
+def test_limit_entry_fallback_market():
+    b = bars_from([FLAT, [101, 102, 100.5, 101.5], [101.5, 102, 101, 101.8], FLAT])
+    s = Signals(len(b))
+    s.side[0], s.stop_dist[0] = 1, 5.0
+    r = run_signals(b, s, cfg=ExecConfig(entry="limit", fallback="market")).iloc[0]
+    assert r.entry_kind == "market" and r.entry_price == 101.5 and r.entry_time == b.index[2]
+
+
+def test_limit_entry_offset_short():
+    b = bars_from([FLAT, [100, 100.3, 99.8, 100], FLAT, FLAT])
+    s = Signals(len(b))
+    s.side[0], s.stop_dist[0] = -1, 5.0
+    r = run_signals(b, s, cfg=ExecConfig(entry="limit", entry_offset=0.002)).iloc[0]
+    assert r.entry_price == pytest.approx(100.2)  # 숏은 종가보다 위에 지정가
+
+
+def test_limit_exit_and_fallback():
+    rows = [FLAT, [100, 100.2, 99.8, 100], [100, 100.4, 99.9, 100.1], [100.1, 100.3, 99.5, 99.6], FLAT, FLAT]
+    b = bars_from(rows)
+    s = Signals(len(b))
+    s.side[0], s.stop_dist[0], s.exit_at[0] = 1, 5.0, 2
+    r = run_signals(b, s, cfg=ExecConfig(exit="limit", exit_offset=0.001)).iloc[0]
+    assert r.exit_kind == "limit" and r.exit_price == pytest.approx(100.1) and r.reason == "time"
+    # 지정가 100.5 는 시한 안에 안 닿음 -> 다음 봉 시가 시장가
+    r = run_signals(b, s, cfg=ExecConfig(exit="limit", exit_offset=0.005)).iloc[0]
+    assert r.exit_kind == "market" and r.exit_price == 100.1
+
+
+def test_costs_by_kind():
+    b = bars_from([FLAT, [100.2, 100.5, 99.5, 100.3], [100.3, 100.4, 97, 98], FLAT])
+    s = Signals(len(b))
+    s.side[0], s.stop_dist[0] = 1, 2.0
+    t = run_signals(b, s, cfg=ExecConfig(entry="limit"))  # 지정가 진입 100, 손절 98 시장가
+    net = apply_costs(t, CostModel(slippage=0.0005, by_kind=True), 1).iloc[0].net_ret
+    assert net == pytest.approx(-0.02 - 0.0002 - 0.00055 - 0.0005)

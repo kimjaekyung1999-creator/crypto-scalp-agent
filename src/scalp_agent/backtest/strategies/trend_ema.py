@@ -3,7 +3,7 @@ import pandas as pd
 
 from scalp_agent.backtest.engine import Signals
 from scalp_agent.backtest.indicators import atr, ema
-from scalp_agent.backtest.strategies.base import Strategy
+from scalp_agent.backtest.strategies.base import Strategy, high_vol
 
 
 class TrendEMA(Strategy):
@@ -15,13 +15,16 @@ class TrendEMA(Strategy):
     evidence = "추세 추종은 널리 쓰이는 기법. 필터는 자체 검증 대상"
     param_space = {"fast": [10, 20, 30, 50], "slow": [50, 100, 150, 200],
                    "atr_mult": [1.5, 2.0, 3.0], "oi_filter": [False, True]}
+    # vol_filter(고변동 구간만 거래)는 예비 백테스트에서 비용 전 손익을 크게 낮춰 기본 그리드에서 뺐다.
+    # 필요하면 param_space 에 "vol_filter": [False, True] 를 추가해 재검증한다 (시도 횟수가 늘어 DSR 에 반영됨).
 
     @classmethod
     def valid(cls, p):
         return p["fast"] < p["slow"]
 
     @classmethod
-    def signals(cls, bars: pd.DataFrame, fast: int, slow: int, atr_mult: float, oi_filter: bool) -> Signals:
+    def signals(cls, bars: pd.DataFrame, fast: int, slow: int, atr_mult: float, oi_filter: bool,
+                vol_filter: bool = False) -> Signals:
         sig = Signals(len(bars))
         f, s = ema(bars["close"], fast), ema(bars["close"], slow)
         diff = (f - s).to_numpy(float)
@@ -37,6 +40,8 @@ class TrendEMA(Strategy):
                 return sig  # OI 데이터 없으면 이 조합은 신호 없음
             allow = (bars["open_interest"].pct_change(24, fill_method=None) > 0).to_numpy()
         a = atr(bars).to_numpy(float)
+        if vol_filter:
+            allow = allow & high_vol(bars)
         sig.side[up & allow] = 1
         sig.side[dn & allow] = -1
         m = sig.side != 0
